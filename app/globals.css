@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   KRD IMPORTACIONES — tokens de diseño
+   Colores tomados del logo oficial (violeta #9575ff + azul eléctrico #3db4ff sobre
+   azul marino casi negro). Estructura y escalas (radios, espaciados, tipografía)
+   siguen el modelo PRO_V.1.
+   ============================================================================ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #f1f2f8;
+  --line: #e1e4ee;
+  --fg: #14172b;
+  --muted: #5b6482;
+  --primary: #6244ec;
+  --primary-fg: #ffffff;
+  --primary-soft: #ece8ff;
+  --accent: #0b86d6;
+  --accent-soft: #e0f2ff;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --bad: #ba1a1a;
+  --bad-soft: #ffdad6;
+  --nav-bg: linear-gradient(180deg, #080b1a 0%, #0a0e24 100%);
+  --nav-fg: #c9d2ee;
+  --nav-fg-dim: #6f7ca3;
+  --nav-active: rgba(149, 117, 255, 0.16);
+  --nav-line: #1a2040;
+  --hero: linear-gradient(135deg, #1a1450 0%, #0d1b4a 55%, #0b3a6b 100%);
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg: #04060e;
+  --surface: #0c0f22;
+  --surface-2: #101428;
+  --line: #1c2342;
+  --fg: #e8eeff;
+  --muted: #8493b8;
+  --primary: #9575ff;
+  --primary-fg: #0a0820;
+  --primary-soft: rgba(149, 117, 255, 0.15);
+  --accent: #3db4ff;
+  --accent-soft: rgba(61, 180, 255, 0.13);
+  --ok: #3ecf8e;
+  --ok-soft: rgba(62, 207, 142, 0.13);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --bad: #f05a6e;
+  --bad-soft: rgba(240, 90, 110, 0.14);
+  --hero: linear-gradient(135deg, #17114a 0%, #0c1640 55%, #0a2f57 100%);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-display: var(--font-wix), sans-serif;
+  --font-sans: var(--font-instrument), sans-serif;
+  --font-mono: var(--font-source-code), monospace;
+  --radius-sm: 4px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+}
+
+html {
+  background: var(--bg);
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+/* ---- Componentes ---- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.card-pad { padding: 20px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 36px; padding: 0 14px; border-radius: 8px; font-weight: 600; font-size: 13px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  cursor: pointer; transition: background .15s, border-color .15s, opacity .15s; white-space: nowrap;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn-primary { background: linear-gradient(135deg, #6244ec, #2b6fdc); border-color: transparent; color: #fff; } /* texto blanco ≥ 4.5:1 en todo el degradado */
+.btn-primary:hover { background: linear-gradient(135deg, #5636df, #235fc4); }
+.btn-danger { color: var(--bad); }
+.btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
+
+.input {
+  width: 100%; max-width: 100%; min-width: 0; height: 38px; padding: 0 12px; border-radius: 8px;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line); font-size: 14px;
+}
+textarea.input { height: auto; padding: 8px 12px; }
+.input:focus-visible, .btn:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 1px;
+}
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--muted);
+}
+.badge-ok { background: var(--ok-soft); color: var(--ok); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-bad { background: var(--bad-soft); color: var(--bad); }
+.badge-info { background: var(--accent-soft); color: var(--accent); }
+.badge-primary { background: var(--primary-soft); color: var(--primary); }
+
+.tbl { width: 100%; border-collapse: collapse; text-align: left; }
+.tbl th {
+  padding: 10px 16px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted); background: var(--surface-2); white-space: nowrap;
+}
+.tbl td { padding: 11px 16px; border-top: 1px solid var(--line); font-size: 13px; }
+.tbl tbody tr:hover td { background: color-mix(in srgb, var(--primary) 5%, transparent); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+dialog.modal {
+  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); color: var(--fg); width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+}
+dialog.modal::backdrop { background: rgba(3, 5, 15, .6); backdrop-filter: blur(2px); }
+
+/* ============================================================================
+   RESPONSIVE — la estructura cambia según el dispositivo (no solo el tamaño)
+   ============================================================================ */
+
+/* Pantallas táctiles: objetivos de toque de 44 px */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 40px; }
+  .input { height: 44px; }
+}
+
+/* Celulares (< 640 px) */
+@media (max-width: 639px) {
+  body { font-size: 15px; }
+  .card-pad { padding: 16px; }
+  .input { font-size: 16px; }              /* evita el zoom automático de iOS al enfocar un campo */
+  textarea.input { height: auto; }
+
+  /* Ventanas modales: hoja inferior a todo el ancho que nunca excede la pantalla */
+  dialog.modal {
+    width: 100vw; max-width: 100vw; margin: auto 0 0 0; border-radius: 16px 16px 0 0;
+    max-height: 92dvh; border-bottom: 0;
+  }
+
+  /* Tablas → lista de tarjetas (cada fila muestra "ETIQUETA  valor"). Las etiquetas las pone el script de la raíz. */
+  .tbl, .tbl tbody { display: block; width: 100%; }
+  .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tbl tr {
+    display: block; margin: 10px 12px; padding: 4px 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  }
+  .tbl td {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+    padding: 8px 0; border-top: 1px solid var(--line); text-align: right; word-break: break-word;
+  }
+  .tbl td:first-child { border-top: 0; justify-content: flex-start; text-align: left; font-size: 15px; }
+  .tbl td::before {
+    content: attr(data-label); flex: none; max-width: 42%; text-align: left;
+    color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
+  }
+  .tbl td:first-child::before, .tbl td[data-label=""]::before { display: none; }
+  .tbl td[data-label=""] { justify-content: flex-end; }
+  .tbl tbody tr:hover td { background: transparent; }
+  .tbl .num { text-align: right; }
+}
+
+/* Tablets y laptops pequeñas: las tablas anchas se desplazan dentro de su tarjeta, nunca la página */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .tbl th, .tbl td { padding-left: 12px; padding-right: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
