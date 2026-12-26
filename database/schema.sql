@@ -992,6 +992,8 @@ language sql stable security definer set search_path = public as $$
   with r as (
     select date_trunc('month', p_mes)::date as ini,
            least((date_trunc('month', p_mes) + interval '1 month - 1 day')::date,
+                 (now() at time zone 'America/Lima')::date - 1) as ult_falta, -- las faltas se cuentan hasta ayer
+           least((date_trunc('month', p_mes) + interval '1 month - 1 day')::date,
                  (now() at time zone 'America/Lima')::date) as fin
   )
   select c.id, c.apellidos || ', ' || c.nombres,
@@ -1000,7 +1002,7 @@ language sql stable security definer set search_path = public as $$
     coalesce(sum(a.minutos_tardanza), 0)::int,
     coalesce(sum((a.minutos_salida_anticipada > 0)::int), 0)::int,
     coalesce(sum(a.minutos_salida_anticipada), 0)::int,
-    (select count(*) from r, generate_series(r.ini::timestamp, (r.fin - 1)::timestamp, interval '1 day') gs(d)
+    (select count(*) from r, generate_series(r.ini::timestamp, r.ult_falta::timestamp, interval '1 day') gs(d)
       cross join lateral horario_efectivo(c.id, gs.d::date) h
       where gs.d::date >= c.fecha_ingreso
         and _laborable(h, gs.d::date)

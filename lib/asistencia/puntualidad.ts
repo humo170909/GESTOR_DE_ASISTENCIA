@@ -1,0 +1,164 @@
+// Puntualidad individual (cálculo puro, solo lectura: nunca modifica registros).
+// La regla de faltas replica la de la función SQL resumen_asistencia_mensual (migración 008).
+import { horarioDelDia, type VersionHorario } from "@/lib/horarios";
+import { horaAMinutos, sumarDias } from "@/lib/time";
+import type { Asistencia } from "@/types";
+
+export type RegistroAsistencia = Asistencia & { evaluacion: "puntual" | "tarde" | "sin_horario" | "sin_tolerancia" | null };
+export type Ausencia = { tipo: "permiso" | "descanso" | "vacaciones" | "justificacion"; fecha_inicio: string; fecha_fin: string; motivo: string | null };
+export type PermisoHoras = { fecha_inicio: string; hora_inicio: string; hora_fin: string };
+export type JustificacionDia = { asistencia_id: string; motivo: string; estado_revision: "pendiente" | "revisada" | "observada" };
+
+export type EstadoDia =
+  | "puntual" | "tardanza" | "falta" | "salida_anticipada" | "descanso" | "permiso"
+  | "vacaciones" | "justificacion" | "sin_horario" | "sin_evaluar" | "pendiente" | "falta_no_computada";
+
+export type Dia = {
+  fecha: string;
+  programadaEntrada: string | null;
+  programadaSalida: string | null;
+  entrada: string | null;
+  salida: string | null;
+  minutosTardanza: number;
+  minutosAnticipada: number;
+  estados: EstadoDia[];
+  justificacion: JustificacionDia | null;
+  observaciones: string[];
+};
+
+export type Indicadores = {
+  programados: number;
+  asistidos: number;
+  evaluables: number;
+  puntuales: number;
+  tardanzas: number;
+  minutosTardanza: number;
+  tardanzasJustificadas: number;
+  tardanzasNoJustificadas: number;
+  justificacionesPendientes: number; // tardanzas sin justificación o con justificación aún no revisada
+  faltas: number;
+  salidasAnticipadas: number;
+  minutosAnticipada: number;
+  porcentaje: number | null; // null = sin días evaluables
+};
+
+export const FILTROS = ["todos", "tardanzas", "faltas", "puntuales", "salidas", "pendientes"] as const;
+export type Filtro = (typeof FILTROS)[number];
+
+export function cumpleFiltro(i: Indicadores, filtro: Filtro): boolean {
+  switch (filtro) {
+    case "tardanzas": return i.tardanzas > 0;
+    case "faltas": return i.faltas > 0;
+    case "puntuales": return i.evaluables > 0 && i.tardanzas === 0;
+    case "salidas": return i.salidasAnticipadas > 0;
+    case "pendientes": return i.justificacionesPendientes > 0;
+    default: return true;
+  }
+}
+
+const SIN_FALTA = ["permiso", "descanso", "vacaciones", "justificado"];
+const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : null);
+
+export function calcularMes({
+  desde, hasta, hoy, fechaIngreso, versiones, asistencias, ausencias, permisos, justificaciones,
+}: {
+  desde: string;
+  hasta: string;
+  hoy: string;
+  fechaIngreso: string;
+  versiones: VersionHorario[];
+  asistencias: RegistroAsistencia[];
+  ausencias: Ausencia[];
+  permisos: PermisoHoras[];
+  justificaciones: JustificacionDia[];
+}): { dias: Dia[]; indicadores: Indicadores } {
+  const porFecha = new Map(asistencias.map((a) => [a.fecha, a]));
+  const porAsistencia = new Map(justificaciones.map((j) => [j.asistencia_id, j]));
+  const i: Indicadores = {
+    programados: 0, asistidos: 0, evaluables: 0, puntuales: 0, tardanzas: 0, minutosTardanza: 0,
+    tardanzasJustificadas: 0, tardanzasNoJustificadas: 0, justificacionesPendientes: 0,
+    faltas: 0, salidasAnticipadas: 0, minutosAnticipada: 0, porcentaje: null,
+  };
+  const dias: Dia[] = [];
+  const fin = hasta < hoy ? hasta : hoy; // los días futuros no se consideran
+
+  for (let fecha = desde; fecha <= fin; fecha = sumarDias(fecha, 1)) {
+    const a = porFecha.get(fecha) ?? null;
+    const enPlanilla = fecha >= fechaIngreso;
+    if (!a && !enPlanilla) continue;
+
+    const h = horarioDelDia(versiones, fecha);
+    const aus = ausencias.find((z) => z.fecha_inicio <= fecha && z.fecha_fin >= fecha) ?? null;
+    const permisosDia = permisos.filter((p) => p.fecha_inicio === fecha);
+    const programadaEntrada = hhmm(a?.hora_programada_entrada) ?? (h.estado === "laborable" ? h.entrada : null);
+    const programadaSalida = hhmm(a?.hora_programada_salida) ?? (h.estado === "laborable" ? h.salida : null);
+    const justificacion = a ? (porAsistencia.get(a.id) ?? null) : null;
+    const minTarde = a?.minutos_tardanza ?? 0;
+    const minAntic = a?.minutos_salida_anticipada ?? 0;
+    const permisoDia = aus?.tipo === "permiso" || a?.estado === "permiso";
+
+    // Un permiso por horas que empieza antes (o a la hora) de la entrada programada afecta el ingreso
+    const permisoEnEntrada = programadaEntrada !== null &&
+      permisosDia.some((p) => horaAMinutos(p.hora_inicio) <= horaAMinutos(programadaEntrada));
+
+    if (enPlanilla && h.estado === "laborable") i.programados++;
+    if (a?.entrada) i.asistidos++;
+    if (minTarde > 0) {
+      i.tardanzas++;
+      i.minutosTardanza += minTarde;
+      if (justificacion && justificacion.estado_revision !== "observada") i.tardanzasJustificadas++;
+      else i.tardanzasNoJustificadas++;
+      if (!justificacion || justificacion.estado_revision !== "revisada") i.justificacionesPendientes++;
+    }
+    if (minAntic > 0) {
+      i.salidasAnticipadas++;
+      i.minutosAnticipada += minAntic;
+    }
+
+    const evaluado = a?.evaluacion === "puntual" || a?.evaluacion === "tarde" || (a?.evaluacion == null && !!a?.hora_programada_entrada);
+    const evaluable = enPlanilla && !!a?.entrada && evaluado && h.estado !== "descanso" && !aus && !SIN_FALTA.includes(a.estado) && !permisoEnEntrada;
+    if (evaluable) {
+      i.evaluables++;
+      if (minTarde === 0) i.puntuales++;
+    }
+
+    const falta = enPlanilla && fecha < hoy && h.estado === "laborable" && !a?.entrada && !(a && SIN_FALTA.includes(a.estado)) && !aus;
+    if (falta) i.faltas++;
+
+    const estados: EstadoDia[] = [];
+    if (permisoDia || permisosDia.length > 0) estados.push("permiso");
+    if (aus?.tipo === "vacaciones" || a?.estado === "vacaciones") estados.push("vacaciones");
+    if (aus?.tipo === "justificacion" || a?.estado === "justificado") estados.push("justificacion");
+    if (aus?.tipo === "descanso" || a?.estado === "descanso" || (!a?.entrada && h.estado === "descanso")) estados.push("descanso");
+    if (falta) estados.push("falta");
+    if (minTarde > 0) estados.push("tardanza");
+    else if (evaluable) estados.push("puntual");
+    if (minAntic > 0) estados.push("salida_anticipada");
+    if (estados.length === 0 || (estados.length === 1 && estados[0] === "salida_anticipada")) {
+      if (a?.estado === "falta" && !a.entrada) estados.push("falta_no_computada");
+      else if (h.estado === "pendiente" && !programadaEntrada) estados.push("sin_horario");
+      else if (a?.entrada) estados.push("sin_evaluar");
+      else estados.push("pendiente");
+    }
+
+    dias.push({
+      fecha,
+      programadaEntrada,
+      programadaSalida,
+      entrada: a?.entrada ?? null,
+      salida: a?.salida ?? null,
+      minutosTardanza: minTarde,
+      minutosAnticipada: minAntic,
+      estados,
+      justificacion,
+      observaciones: [
+        a?.observacion,
+        aus?.motivo,
+        ...permisosDia.map((p) => `Permiso por horas ${p.hora_inicio.slice(0, 5)}–${p.hora_fin.slice(0, 5)}`),
+      ].filter((t): t is string => !!t),
+    });
+  }
+
+  i.porcentaje = i.evaluables ? Math.round((i.puntuales / i.evaluables) * 1000) / 10 : null;
+  return { dias, indicadores: i };
+}

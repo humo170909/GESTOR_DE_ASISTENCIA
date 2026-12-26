@@ -1,10 +1,15 @@
 import Link from "next/link";
+import { z } from "zod";
 import { AlarmClock, CalendarX, ClipboardCheck, DoorOpen, MessageSquarePlus, NotebookPen, Pencil, ShieldCheck, Timer } from "lucide-react";
 import { ActionForm } from "@/components/ui/ActionForm";
 import { DialogButton } from "@/components/ui/DialogButton";
 import { Campo, Insignia, PageHeader, Seccion, StatCard, Vacio } from "@/components/ui";
 import { agregarNotaAction, modificarJustificacionAction, registrarJustificacionAction, revisarJustificacionAction } from "@/features/tardanzas/actions";
+import { BuscadorColaboradores } from "@/features/tardanzas/BuscadorColaboradores";
+import { puntualidadMensual } from "@/features/tardanzas/data";
+import { FichaIndividual } from "@/features/tardanzas/FichaIndividual";
 import { toleranciaActual } from "@/lib/asistencia/core";
+import { FILTROS } from "@/lib/asistencia/puntualidad";
 import { requireModulo } from "@/lib/auth/dal";
 import { admin } from "@/lib/supabase/admin";
 import { fmtFecha, fmtFechaHora, fmtHora, mesLima, nombreMes, rangoMes } from "@/lib/time";
@@ -12,10 +17,6 @@ import type { Asistencia } from "@/types";
 
 export const metadata = { title: "Control de tardanzas — KRD" };
 
-type Resumen = {
-  colaborador_id: string; nombre: string; dias_asistidos: number; tardanzas: number; minutos_tardanza: number;
-  salidas_anticipadas: number; minutos_salida_anticipada: number; faltas: number;
-};
 type Justif = {
   id: string; asistencia_id: string; fecha: string; hora_programada: string; hora_real: string; minutos_tardanza: number; motivo: string;
   justificado_en: string; origen: string; estado_revision: "pendiente" | "revisada" | "observada"; observacion_revision: string | null;
@@ -23,15 +24,20 @@ type Justif = {
   notas: { id: string; nota: string; creado_en: string; autor: { nombre: string } | null }[];
 };
 
-export default async function TardanzasPage({ searchParams }: { searchParams: Promise<{ mes?: string; colaborador?: string }> }) {
+export default async function TardanzasPage({ searchParams }: { searchParams: Promise<{ mes?: string; colaborador?: string; q?: string; estado?: string }> }) {
   const user = await requireModulo("tardanzas");
   const esAdmin = user.rol === "administrador";
   const sp = await searchParams;
-  const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") ? (sp.mes as string) : mesLima();
+  // Los filtros llegan por la URL: se validan aquí antes de consultar
+  const mesMaximo = mesLima();
+  const mes = /^20\d{2}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") && (sp.mes as string) <= mesMaximo ? (sp.mes as string) : mesMaximo;
+  const estado = z.enum(FILTROS).catch("todos").parse(sp.estado);
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
+  const colaboradorId = z.uuid().safeParse(sp.colaborador).data ?? null;
   const { desde, hasta } = rangoMes(mes);
 
-  const [{ data, error }, { data: jData }, { data: tData }, { data: hData }, { data: cData }, tolerancia] = await Promise.all([
-    admin().rpc("resumen_asistencia_mensual", { p_mes: `${mes}-01` }),
+  const [fichas, { data: jData }, { data: tData }, { data: hData }, { data: cData }, tolerancia] = await Promise.all([
+    puntualidadMensual(mes),
     admin().from("justificaciones_tardanza")
       .select("*, colaborador:colaboradores(nombres,apellidos), notas:justificaciones_notas(id,nota,creado_en,autor:perfiles(nombre))")
       .gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }),
@@ -41,34 +47,37 @@ export default async function TardanzasPage({ searchParams }: { searchParams: Pr
     admin().from("colaboradores").select("id").eq("estado_laboral", "activo"),
     toleranciaActual(),
   ]);
-  if (error) throw new Error(error.message);
-  const filas = (data ?? []) as Resumen[];
   const justificaciones = (jData ?? []) as unknown as Justif[];
   const conJustif = new Set(justificaciones.map((j) => j.asistencia_id));
   const sinJustificar = ((tData ?? []) as unknown as (Pick<Asistencia, "id" | "fecha" | "entrada" | "hora_programada_entrada" | "minutos_tardanza"> & { colaborador: { nombres: string; apellidos: string } | null })[]).filter((t) => !conJustif.has(t.id));
   const conHorario = new Set((hData ?? []).map((h) => h.colaborador_id as string));
   const sinHorario = (cData ?? []).filter((c) => !conHorario.has(c.id as string)).length;
 
-  const totalTard = filas.reduce((s, f) => s + f.tardanzas, 0);
-  const totalMin = filas.reduce((s, f) => s + f.minutos_tardanza, 0);
-  const totalSal = filas.reduce((s, f) => s + f.salidas_anticipadas, 0);
-  const totalFaltas = filas.reduce((s, f) => s + f.faltas, 0);
+  const totalTard = fichas.reduce((s, f) => s + f.indicadores.tardanzas, 0);
+  const totalMin = fichas.reduce((s, f) => s + f.indicadores.minutosTardanza, 0);
+  const totalSal = fichas.reduce((s, f) => s + f.indicadores.salidasAnticipadas, 0);
+  const totalFaltas = fichas.reduce((s, f) => s + f.indicadores.faltas, 0);
 
-  let detalle: Asistencia[] = [];
-  const sel = filas.find((f) => f.colaborador_id === sp.colaborador);
-  if (sel) {
-    const { data: d } = await admin().from("asistencias").select("*").eq("colaborador_id", sel.colaborador_id).gte("fecha", desde).lte("fecha", hasta).order("fecha");
-    detalle = (d ?? []) as Asistencia[];
-  }
+  // Al navegador solo viajan los totales por persona (el historial diario, solo del seleccionado) y el DNI solo para el administrador
+  const filas = fichas.map((f) => ({
+    id: f.id,
+    nombre: `${f.apellidos}, ${f.nombres}`,
+    busqueda: `${f.nombres} ${f.apellidos}${esAdmin ? ` ${f.dni}` : ""}`,
+    dni: esAdmin ? f.dni : null,
+    cargo: f.cargo,
+    indicadores: f.indicadores,
+  }));
+  const sel = fichas.find((f) => f.id === colaboradorId);
+  const href = (cambios: { mes?: string; colaborador?: string | null }) => {
+    const id = cambios.colaborador === undefined ? colaboradorId : cambios.colaborador;
+    const p = new URLSearchParams({ mes: cambios.mes ?? mes, ...(q && { q }), ...(estado !== "todos" && { estado }), ...(id && { colaborador: id }) });
+    return `/tardanzas?${p}`;
+  };
   const tonoRev = { pendiente: "info", revisada: "ok", observada: "warn" } as const;
 
   return (
     <>
       <PageHeader titulo="Control de tardanzas" descripcion={`Resumen de ${nombreMes(mes)}. La tardanza se mide después de aplicar la tolerancia.`}>
-        <form className="flex items-center gap-2">
-          <input type="month" name="mes" defaultValue={mes} max={mesLima()} className="input" style={{ width: 170 }} />
-          <button className="btn">Ver</button>
-        </form>
         {esAdmin && <a className="btn" href={`/api/reportes/tardanzas?mes=${mes}&formato=xlsx`}>Excel</a>}
         {esAdmin && <a className="btn" href={`/api/reportes/tardanzas?mes=${mes}&formato=pdf`}>PDF</a>}
       </PageHeader>
@@ -80,59 +89,16 @@ export default async function TardanzasPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
+      <BuscadorColaboradores key={mes} filas={filas} mes={mes} mesMaximo={mesMaximo} qInicial={q} estadoInicial={estado} seleccionado={sel?.id ?? null} />
+
+      {sel && <FichaIndividual ficha={sel} mes={mes} mesMaximo={mesMaximo} verDni={esAdmin} href={href} />}
+
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard titulo="Tardanzas" valor={String(totalTard)} icono={AlarmClock} tono="warn" />
         <StatCard titulo="Minutos acumulados" valor={String(totalMin)} icono={Timer} tono="bad" />
         <StatCard titulo="Salidas anticipadas" valor={String(totalSal)} icono={DoorOpen} tono="accent" />
         <StatCard titulo="Faltas" valor={String(totalFaltas)} icono={CalendarX} tono="bad" detalle="Hasta ayer, según horario" />
       </div>
-
-      <Seccion titulo="Reporte mensual general" sinPadding>
-        {filas.length === 0 ? <Vacio texto="No hay colaboradores activos." /> : (
-          <table className="tbl">
-            <thead>
-              <tr><th>Colaborador</th><th className="num">Días asistidos</th><th className="num">Tardanzas</th><th className="num">Min. tarde</th><th className="num">Salidas antic.</th><th className="num">Min. antic.</th><th className="num">Faltas</th><th><span className="sr-only">Acciones</span></th></tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={f.colaborador_id}>
-                  <td className="font-semibold">{f.nombre}</td>
-                  <td className="num">{f.dias_asistidos}</td>
-                  <td className="num">{f.tardanzas > 0 ? <Insignia tono="warn">{f.tardanzas}</Insignia> : 0}</td>
-                  <td className="num">{f.minutos_tardanza}</td>
-                  <td className="num">{f.salidas_anticipadas}</td>
-                  <td className="num">{f.minutos_salida_anticipada}</td>
-                  <td className="num">{f.faltas > 0 ? <Insignia tono="bad">{f.faltas}</Insignia> : 0}</td>
-                  <td className="text-right"><Link className="btn btn-sm" href={`/tardanzas?mes=${mes}&colaborador=${f.colaborador_id}`}>Detalle</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Seccion>
-
-      {sel && (
-        <Seccion titulo={`Reporte individual — ${sel.nombre}`} descripcion={nombreMes(mes)} sinPadding>
-          {detalle.length === 0 ? <Vacio texto="Sin registros de asistencia en el mes." /> : (
-            <table className="tbl">
-              <thead><tr><th>Fecha</th><th>Programada</th><th>Entrada</th><th>Salida</th><th className="num">Tardanza</th><th className="num">Salida antic.</th><th>Estado</th></tr></thead>
-              <tbody>
-                {detalle.map((a) => (
-                  <tr key={a.id}>
-                    <td>{fmtFecha(a.fecha)}</td>
-                    <td>{a.hora_programada_entrada?.slice(0, 5) ?? <span className="text-warn">Sin horario</span>}</td>
-                    <td>{fmtHora(a.entrada)}</td>
-                    <td>{fmtHora(a.salida)}</td>
-                    <td className="num">{a.minutos_tardanza > 0 ? `${a.minutos_tardanza} min` : "—"}</td>
-                    <td className="num">{a.minutos_salida_anticipada > 0 ? `${a.minutos_salida_anticipada} min` : "—"}</td>
-                    <td><Insignia tono={a.minutos_tardanza > 0 ? "warn" : a.estado === "presente" ? "ok" : "info"}><span className="capitalize">{a.minutos_tardanza > 0 ? "tarde" : a.estado}</span></Insignia></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Seccion>
-      )}
 
       <Seccion titulo="Tardanzas sin justificar" descripcion={`${nombreMes(mes)} · la justificación no elimina la tardanza`} sinPadding>
         {sinJustificar.length === 0 ? <Vacio texto="No hay tardanzas pendientes de justificación." /> : (

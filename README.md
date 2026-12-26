@@ -62,6 +62,7 @@ Migración: [004_rrhh_horarios_permisos.sql](database/migrations/004_rrhh_horari
 Informe completo: [docs/AUDITORIA_SEGURIDAD.md](docs/AUDITORIA_SEGURIDAD.md) (veredicto: apto con observaciones).
 
 - **Migración 007** (`database/migrations/007_endurecimiento_seguridad.sql`): limitador y bloqueo progresivo, auditoría inmutable, `search_path` seguro, índices. Ya incluida en `database/schema.sql`.
+- **Migración 008** (`database/migrations/008_faltas_ultimo_dia.sql`): el resumen mensual (reportes Excel/PDF) cuenta también la falta del último día en meses cerrados. Solo reemplaza una función de lectura; ya incluida en `database/schema.sql`.
 - **Variables**: `TELEGRAM_ENCRYPTION_KEY` (32 bytes hex, obligatoria para guardar bots) y `TRUSTED_PROXY_HOPS` (nº de proxies de confianza delante de la app; ver `.env.example`).
 - **Verificación externa**: `node scripts/smoke-seguridad.mjs https://su-dominio` (cabeceras, rutas, acceso anónimo a Supabase, secretos en el bundle).
 - **Auditoría de la base**: ejecutar `database/auditoria_seguridad.sql` (solo lectura) en el SQL Editor.
