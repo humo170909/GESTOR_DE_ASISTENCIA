@@ -101,7 +101,7 @@ export default async function HorariosPage({ searchParams }: { searchParams: Pro
             <button className="btn">Ver</button>
           </form>
         )}
-        {esStaff && colabs.length > 0 && <HorarioForm colaboradores={opciones} versiones={versiones} hoy={hoy} esSupervisora={esSupervisora} />}
+        {esStaff && colabs.length > 0 && <HorarioForm colaboradores={opciones} versiones={versiones} hoy={hoy} esSupervisora={esSupervisora} usuario={user.nombre} />}
       </PageHeader>
 
       {colabs.length === 0 && <div className="card card-pad"><Vacio texto={esStaff ? "No hay colaboradores activos. El administrador debe registrarlos primero." : "Tu usuario aún no está asociado a un colaborador."} /></div>}
@@ -186,7 +186,7 @@ export default async function HorariosPage({ searchParams }: { searchParams: Pro
                     <td>{v ? textoDias(v.dias_laborables) : "—"}</td>
                     <td>{v?.descanso_inicio ? `${v.descanso_inicio.slice(0, 5)}–${v.descanso_fin?.slice(0, 5)}` : "—"}</td>
                     <td className="text-right">
-                      <HorarioForm colaboradores={opciones} versiones={porColab(c.id)} hoy={hoy} colaboradorFijo={c.id} etiqueta={v ? "Modificar" : "Asignar"} pequeño esSupervisora={esSupervisora} />
+                      <HorarioForm colaboradores={opciones} versiones={porColab(c.id)} hoy={hoy} colaboradorFijo={c.id} etiqueta={v ? "Modificar" : "Asignar"} pequeño esSupervisora={esSupervisora} usuario={user.nombre} />
                     </td>
                   </tr>
                 );

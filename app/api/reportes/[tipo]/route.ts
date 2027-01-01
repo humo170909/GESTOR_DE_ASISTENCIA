@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AppError, assertModulo } from "@/lib/auth/dal";
 import { auditar } from "@/lib/audit";
+import { reporteAsistencia } from "@/lib/reportes/asistencia";
 import { TIPOS_REPORTE, construirReporte } from "@/lib/reportes/build";
+import { leerFiltroReporte } from "@/lib/reportes/periodo";
 import { aExcel, aPdf } from "@/lib/reportes/render";
 import { limitar, textoEspera } from "@/lib/limites";
 import { hoyLima, mesLima } from "@/lib/time";
@@ -11,7 +13,9 @@ export const maxDuration = 60;
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ tipo: string }> }) {
   const { tipo } = await params;
-  const def = TIPOS_REPORTE[tipo];
+  // El reporte filtrable de asistencia usa sus propios parámetros (periodo, colaborador, búsqueda)
+  const filtrable = tipo === "asistencia_colaborador";
+  const def = filtrable ? { modulo: "reportes" as const, usa: "mes" as const } : TIPOS_REPORTE[tipo];
   if (!def) return NextResponse.json({ error: "Reporte no encontrado" }, { status: 404 });
 
   try {
@@ -32,14 +36,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const supParam = sp.get("supervisor") ?? "";
     const supervisor = /^[0-9a-f-]{36}$/i.test(supParam) ? supParam : null;
 
-    const reporte = await construirReporte(tipo, { mes, fecha, supervisor });
+    const filtro = filtrable ? leerFiltroReporte(Object.fromEntries(sp)) : null;
+    const reporte = filtro ? await reporteAsistencia(filtro) : await construirReporte(tipo, { mes, fecha, supervisor });
     const cuerpo = formato === "pdf" ? aPdf(reporte) : await aExcel(reporte);
-    await auditar({ usuario_id: user.id, accion: "exportar_reporte", entidad: "reportes", entidad_id: tipo, detalle: { mes, fecha, formato } });
+    await auditar({ usuario_id: user.id, accion: "exportar_reporte", entidad: "reportes", entidad_id: tipo, detalle: filtro ? { ...filtro, formato } : { mes, fecha, formato } });
 
     return new NextResponse(new Uint8Array(cuerpo), {
       headers: {
         "Content-Type": formato === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="krd-${tipo}-${def.usa === "fecha" ? fecha : mes}.${formato}"`,
+        "Content-Disposition": `attachment; filename="krd-${tipo}-${filtro ? `${filtro.desde}_${filtro.hasta}` : def.usa === "fecha" ? fecha : mes}.${formato}"`,
         "Cache-Control": "no-store",
       },
     });

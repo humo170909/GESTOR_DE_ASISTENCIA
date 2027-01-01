@@ -102,3 +102,18 @@ export function nombreMes(ym: string): string {
     new Date(Date.UTC(y, m - 1, 1)),
   );
 }
+
+export function mesSiguiente(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+}
+
+/** Semanas de lunes a domingo que tocan el mes (las de los extremos pueden incluir días del mes vecino). */
+export function semanasDelMes(ym: string): string[][] {
+  const { desde, hasta } = rangoMes(ym);
+  const semanas: string[][] = [];
+  for (let lunes = inicioSemana(desde); lunes <= hasta; lunes = sumarDias(lunes, 7)) {
+    semanas.push(Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i)));
+  }
+  return semanas;
+}

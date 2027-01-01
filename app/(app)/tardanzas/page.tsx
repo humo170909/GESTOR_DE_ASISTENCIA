@@ -6,10 +6,12 @@ import { DialogButton } from "@/components/ui/DialogButton";
 import { Campo, Insignia, PageHeader, Seccion, StatCard, Vacio } from "@/components/ui";
 import { agregarNotaAction, modificarJustificacionAction, registrarJustificacionAction, revisarJustificacionAction } from "@/features/tardanzas/actions";
 import { BuscadorColaboradores } from "@/features/tardanzas/BuscadorColaboradores";
-import { puntualidadMensual } from "@/features/tardanzas/data";
+import { asistenciaPeriodo } from "@/lib/asistencia/consultas";
 import { FichaIndividual } from "@/features/tardanzas/FichaIndividual";
 import { toleranciaActual } from "@/lib/asistencia/core";
-import { FILTROS } from "@/lib/asistencia/puntualidad";
+import { FILTROS, totalizar } from "@/lib/asistencia/puntualidad";
+import { nombreCompleto } from "@/lib/texto";
+import { esMes } from "@/lib/validacion";
 import { requireModulo } from "@/lib/auth/dal";
 import { admin } from "@/lib/supabase/admin";
 import { fmtFecha, fmtFechaHora, fmtHora, mesLima, nombreMes, rangoMes } from "@/lib/time";
@@ -30,14 +32,14 @@ export default async function TardanzasPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   // Los filtros llegan por la URL: se validan aquí antes de consultar
   const mesMaximo = mesLima();
-  const mes = /^20\d{2}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") && (sp.mes as string) <= mesMaximo ? (sp.mes as string) : mesMaximo;
+  const mes = esMes(sp.mes) && sp.mes <= mesMaximo ? sp.mes : mesMaximo;
   const estado = z.enum(FILTROS).catch("todos").parse(sp.estado);
   const q = typeof sp.q === "string" ? sp.q.slice(0, 80) : "";
   const colaboradorId = z.uuid().safeParse(sp.colaborador).data ?? null;
   const { desde, hasta } = rangoMes(mes);
 
   const [fichas, { data: jData }, { data: tData }, { data: hData }, { data: cData }, tolerancia] = await Promise.all([
-    puntualidadMensual(mes),
+    asistenciaPeriodo(desde, hasta),
     admin().from("justificaciones_tardanza")
       .select("*, colaborador:colaboradores(nombres,apellidos), notas:justificaciones_notas(id,nota,creado_en,autor:perfiles(nombre))")
       .gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }),
@@ -53,19 +55,16 @@ export default async function TardanzasPage({ searchParams }: { searchParams: Pr
   const conHorario = new Set((hData ?? []).map((h) => h.colaborador_id as string));
   const sinHorario = (cData ?? []).filter((c) => !conHorario.has(c.id as string)).length;
 
-  const totalTard = fichas.reduce((s, f) => s + f.indicadores.tardanzas, 0);
-  const totalMin = fichas.reduce((s, f) => s + f.indicadores.minutosTardanza, 0);
-  const totalSal = fichas.reduce((s, f) => s + f.indicadores.salidasAnticipadas, 0);
-  const totalFaltas = fichas.reduce((s, f) => s + f.indicadores.faltas, 0);
+  const global = totalizar(fichas.flatMap((f) => f.dias));
 
   // Al navegador solo viajan los totales por persona (el historial diario, solo del seleccionado) y el DNI solo para el administrador
   const filas = fichas.map((f) => ({
     id: f.id,
-    nombre: `${f.apellidos}, ${f.nombres}`,
+    nombre: nombreCompleto(f),
     busqueda: `${f.nombres} ${f.apellidos}${esAdmin ? ` ${f.dni}` : ""}`,
     dni: esAdmin ? f.dni : null,
     cargo: f.cargo,
-    indicadores: f.indicadores,
+    indicadores: totalizar(f.dias),
   }));
   const sel = fichas.find((f) => f.id === colaboradorId);
   const href = (cambios: { mes?: string; colaborador?: string | null }) => {
@@ -94,10 +93,10 @@ export default async function TardanzasPage({ searchParams }: { searchParams: Pr
       {sel && <FichaIndividual ficha={sel} mes={mes} mesMaximo={mesMaximo} verDni={esAdmin} href={href} />}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard titulo="Tardanzas" valor={String(totalTard)} icono={AlarmClock} tono="warn" />
-        <StatCard titulo="Minutos acumulados" valor={String(totalMin)} icono={Timer} tono="bad" />
-        <StatCard titulo="Salidas anticipadas" valor={String(totalSal)} icono={DoorOpen} tono="accent" />
-        <StatCard titulo="Faltas" valor={String(totalFaltas)} icono={CalendarX} tono="bad" detalle="Hasta ayer, según horario" />
+        <StatCard titulo="Tardanzas" valor={String(global.tardanzas)} icono={AlarmClock} tono="warn" />
+        <StatCard titulo="Minutos acumulados" valor={String(global.minutosTardanza)} icono={Timer} tono="bad" />
+        <StatCard titulo="Salidas anticipadas" valor={String(global.salidasAnticipadas)} icono={DoorOpen} tono="accent" />
+        <StatCard titulo="Faltas" valor={String(global.faltas)} icono={CalendarX} tono="bad" detalle="Hasta ayer, según horario" />
       </div>
 
       <Seccion titulo="Tardanzas sin justificar" descripcion={`${nombreMes(mes)} · la justificación no elimina la tardanza`} sinPadding>

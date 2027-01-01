@@ -92,7 +92,7 @@ export function Seccion({
         </div>
         {acciones}
       </header>
-      <div className={sinPadding ? "overflow-x-auto" : "px-5 pb-5"}>{children}</div>
+      <div className={sinPadding ? "relative overflow-x-auto" : "px-5 pb-5"}>{children}</div>
     </section>
   );
 }

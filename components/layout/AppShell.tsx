@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
+import { Avisos } from "@/components/ui/Avisos";
 
 const ICONOS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -157,6 +158,7 @@ export function AppShell({
         </header>
         <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 lg:p-6">{children}</main>
       </div>
+      <Avisos />
     </div>
   );
 }

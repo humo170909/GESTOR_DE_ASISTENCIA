@@ -63,6 +63,7 @@ Informe completo: [docs/AUDITORIA_SEGURIDAD.md](docs/AUDITORIA_SEGURIDAD.md) (ve
 
 - **Migración 007** (`database/migrations/007_endurecimiento_seguridad.sql`): limitador y bloqueo progresivo, auditoría inmutable, `search_path` seguro, índices. Ya incluida en `database/schema.sql`.
 - **Migración 008** (`database/migrations/008_faltas_ultimo_dia.sql`): el resumen mensual (reportes Excel/PDF) cuenta también la falta del último día en meses cerrados. Solo reemplaza una función de lectura; ya incluida en `database/schema.sql`.
+- **Migración 009** (`database/migrations/009_modificaciones_auditadas.sql`): modificación de asistencias con motivo y auditoría en una sola transacción, rol y colaborador afectado en la auditoría, y sin escritura directa en las tablas sensibles. **Ejecútala en Supabase antes de publicar esta versión**; sin ella no se puede modificar la asistencia. Ya incluida en `database/schema.sql`.
 - **Variables**: `TELEGRAM_ENCRYPTION_KEY` (32 bytes hex, obligatoria para guardar bots) y `TRUSTED_PROXY_HOPS` (nº de proxies de confianza delante de la app; ver `.env.example`).
 - **Verificación externa**: `node scripts/smoke-seguridad.mjs https://su-dominio` (cabeceras, rutas, acceso anónimo a Supabase, secretos en el bundle).
 - **Auditoría de la base**: ejecutar `database/auditoria_seguridad.sql` (solo lectura) en el SQL Editor.

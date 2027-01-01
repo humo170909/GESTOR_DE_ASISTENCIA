@@ -9,7 +9,7 @@ import {
 } from "@/features/usuarios/actions";
 import { requireModulo } from "@/lib/auth/dal";
 import { admin } from "@/lib/supabase/admin";
-import { fmtFecha } from "@/lib/time";
+import { fmtFecha, hoyLima } from "@/lib/time";
 import { ROL_LABEL, ROLES, type Rol } from "@/types";
 
 export const metadata = { title: "Usuarios y permisos — KRD" };
@@ -56,7 +56,7 @@ export default async function UsuariosPage() {
                 <td>{p.email}</td>
                 <td><Insignia tono={p.rol === "administrador" ? "primary" : p.rol === "supervisor" ? "info" : undefined}>{ROL_LABEL[p.rol]}</Insignia></td>
                 <td><Insignia tono={p.activo ? "ok" : "bad"}>{p.activo ? "Activo" : "Inactivo"}</Insignia></td>
-                <td>{fmtFecha(p.creado_en)}</td>
+                <td>{fmtFecha(hoyLima(new Date(p.creado_en)))}</td>
                 <td>
                   <div className="flex justify-end gap-1.5">
                     <DialogButton small variante="" label={<Pencil size={14} />} title={`Editar ${p.usuario}`}>

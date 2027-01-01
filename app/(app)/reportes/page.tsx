@@ -1,5 +1,6 @@
 import { FileSpreadsheet, FileText } from "lucide-react";
 import { PageHeader } from "@/components/ui";
+import { ReporteAsistencia } from "@/features/reportes/ReporteAsistencia";
 import { requireModulo } from "@/lib/auth/dal";
 import { puede } from "@/lib/auth/permissions";
 import { TIPOS_REPORTE } from "@/lib/reportes/build";
@@ -8,7 +9,7 @@ import { hoyLima, mesLima } from "@/lib/time";
 
 export const metadata = { title: "Reportes — KRD" };
 
-export default async function ReportesPage({ searchParams }: { searchParams: Promise<{ mes?: string; fecha?: string; supervisor?: string }> }) {
+export default async function ReportesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireModulo("reportes");
   const sp = await searchParams;
   const hoy = hoyLima();
@@ -33,6 +34,7 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
           <button className="btn btn-primary">Aplicar</button>
         </form>
       </PageHeader>
+      <ReporteAsistencia sp={sp} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {tipos.map(([id, d]) => (
           <div key={id} className="card card-pad flex flex-col gap-3">

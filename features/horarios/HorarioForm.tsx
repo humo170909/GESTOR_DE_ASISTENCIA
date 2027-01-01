@@ -3,6 +3,7 @@
 import { useActionState, useMemo, useRef, useState } from "react";
 import { AlertCircle, CalendarClock, CheckCircle2, Loader2, X } from "lucide-react";
 import { guardarHorarioColaboradorAction } from "./actions";
+import { notificar } from "@/components/ui/Avisos";
 import { DIAS_CORTOS, horarioDelDia, textoHorario, type VersionHorario } from "@/lib/horarios";
 
 type Colab = { id: string; nombre: string };
@@ -16,6 +17,7 @@ export function HorarioForm({
   etiqueta = "Asignar / modificar horario",
   pequeño = false,
   esSupervisora,
+  usuario,
 }: {
   colaboradores: Colab[];
   versiones: VersionHorario[];
@@ -24,6 +26,7 @@ export function HorarioForm({
   etiqueta?: string;
   pequeño?: boolean;
   esSupervisora: boolean;
+  usuario: string;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const [colabId, setColabId] = useState(colaboradorFijo ?? "");
@@ -44,6 +47,7 @@ export function HorarioForm({
       if (r.ok) {
         setPaso("form");
         setMotivo("");
+        notificar(r.message ?? "Horario guardado.");
         dialogo.current?.close();
       }
       return r;
@@ -175,6 +179,8 @@ export function HorarioForm({
                 <div className="flex justify-between gap-3"><dt className="text-muted">Horario anterior</dt><dd className="text-right font-semibold">{anterior ? textoHorario(anterior) : "—"}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-muted">Nuevo horario</dt><dd className="text-right font-semibold text-primary">{nuevoTexto}</dd></div>
                 <div className="flex justify-between gap-3"><dt className="text-muted">Fecha afectada</dt><dd className="text-right font-semibold">{fecha}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted">Usuario que realiza el cambio</dt><dd className="text-right font-semibold">{usuario} ({esSupervisora ? "Supervisora" : "Administrador"})</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-muted">Motivo</dt><dd className="text-right font-semibold">{motivo.trim() || "—"}</dd></div>
               </dl>
               <label>
                 <span className="label">Motivo de la modificación {existe ? "(obligatorio)" : "(opcional)"}</span>
@@ -183,7 +189,7 @@ export function HorarioForm({
               </label>
               <p className="rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
                 {existe
-                  ? "¿Está segura de que desea modificar el horario de este colaborador? Esta acción quedará registrada en el historial administrativo."
+                  ? "¿Estás segura de que deseas modificar este registro? La acción quedará en el historial administrativo."
                   : "Este horario quedará registrado en el historial administrativo."}
               </p>
               {estado.error && <p role="alert" className="flex items-start gap-2 rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad"><AlertCircle size={16} className="mt-0.5 shrink-0" /> {estado.error}</p>}

@@ -7,6 +7,8 @@ export type Modulo =
   | "horarios"
   | "asistencia"
   | "gestion_asistencia"
+  | "asistencia_general"
+  | "modificar_asistencia"
   | "tardanzas"
   | "permisos"
   | "reportes"
@@ -25,6 +27,8 @@ export const ACCESO: Record<Modulo, Rol[]> = {
   horarios: ["administrador", "supervisor", "colaborador"], // el colaborador solo consulta el suyo
   asistencia: ["administrador", "supervisor", "colaborador"], // supervisor/colaborador: marcación propia
   gestion_asistencia: ["administrador"], // tablero de todos, registro manual, ausencias
+  asistencia_general: ["administrador", "supervisor"], // clasificación semanal de todo el personal
+  modificar_asistencia: ["administrador", "supervisor"], // con motivo y auditoría; límites de la supervisora en la base
   tardanzas: ["administrador", "supervisor"],
   permisos: ["administrador", "supervisor"],
   reportes: ["administrador"],

@@ -2,9 +2,15 @@ import "server-only";
 import { admin } from "@/lib/supabase/admin";
 import { fmtFecha, fmtFechaHora, fmtHora, inicioDiaISO, finDiaISO, mesAnterior, nombreMes, rangoMes } from "@/lib/time";
 import type { Modulo } from "@/lib/auth/permissions";
+import { asistenciaPeriodo } from "@/lib/asistencia/consultas";
+import { totalizar } from "@/lib/asistencia/puntualidad";
+import { DIAS_CORTOS } from "@/lib/horarios";
+import { todas } from "@/lib/supabase/paginar";
+import { nombreCompleto } from "@/lib/texto";
 import { CATEGORIA_LABEL, MEDIOS_INGRESO, MEDIO_LABEL, type CategoriaGasto } from "@/types";
 
-export type Reporte = { titulo: string; subtitulo: string; columnas: string[]; filas: (string | number)[][] };
+export type Tabla = { columnas: string[]; filas: (string | number)[][] };
+export type Reporte = Tabla & { titulo: string; subtitulo: string; resumen?: [string, string | number][]; extra?: Tabla & { titulo: string } };
 export type ParamsReporte = { mes: string; fecha: string; supervisor: string | null };
 
 // Todos los reportes son del administrador (el supervisor consulta sus registros en Registro diario).
@@ -31,18 +37,6 @@ async function resumen(desde: string, hasta: string, supervisor: string | null):
   const { data, error } = await admin().rpc("resumen_financiero", { p_desde: desde, p_hasta: hasta, p_supervisor: supervisor });
   if (error) throw new Error(error.message);
   return (data ?? []) as Dia[];
-}
-
-/** Lee todas las filas paginando (PostgREST limita a 1000 por solicitud). */
-async function todas<T>(pagina: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < 50; i++) {
-    const { data, error } = await pagina(i * 1000, i * 1000 + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
 }
 
 const resumenJson = (o: unknown) => {
@@ -159,13 +153,12 @@ export async function construirReporte(tipo: string, p: ParamsReporte): Promise<
       };
     }
     case "tardanzas": {
-      const { data, error } = await db.rpc("resumen_asistencia_mensual", { p_mes: `${p.mes}-01` });
-      if (error) throw new Error(error.message);
-      const f = (data ?? []) as { nombre: string; dias_asistidos: number; tardanzas: number; minutos_tardanza: number; salidas_anticipadas: number; minutos_salida_anticipada: number; faltas: number }[];
+      // Mismo cálculo que la pantalla Control de tardanzas
+      const f = (await asistenciaPeriodo(desde, hasta)).map((c) => ({ nombre: nombreCompleto(c), i: totalizar(c.dias) }));
       return {
         titulo: "Reporte mensual de tardanzas", subtitulo: periodo,
         columnas: ["Colaborador", "Días asistidos", "Tardanzas", "Min. tarde", "Salidas antic.", "Min. antic.", "Faltas"],
-        filas: f.map((x) => [x.nombre, x.dias_asistidos, x.tardanzas, x.minutos_tardanza, x.salidas_anticipadas, x.minutos_salida_anticipada, x.faltas]),
+        filas: f.map(({ nombre, i }) => [nombre, i.asistidos, i.tardanzas, i.minutosTardanza, i.salidasAnticipadas, i.minutosAnticipada, i.faltas]),
       };
     }
     case "justificaciones": {
@@ -195,11 +188,10 @@ export async function construirReporte(tipo: string, p: ParamsReporte): Promise<
       const h = await todas<H>((x, y) =>
         db.from("horarios_colaborador").select("vigente_desde,solo_fecha,es_descanso,hora_entrada,hora_salida,descanso_inicio,descanso_fin,dias_laborables,motivo,creado_en,colaborador:colaboradores(nombres,apellidos)")
           .order("creado_en", { ascending: false }).range(x, y) as unknown as PromiseLike<{ data: H[] | null; error: { message: string } | null }>);
-      const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
       return {
         titulo: "Historial de horarios por colaborador", subtitulo: "Todas las versiones",
         columnas: ["Registrado", "Colaborador", "Tipo", "Desde", "Entrada", "Salida", "Descanso", "Días", "Motivo"],
-        filas: h.map((r) => [fmtFechaHora(r.creado_en), r.colaborador ? `${r.colaborador.apellidos}, ${r.colaborador.nombres}` : "", r.es_descanso ? "Descanso" : r.solo_fecha ? "Solo ese día" : "Regular", fmtFecha(r.vigente_desde), r.hora_entrada?.slice(0, 5) ?? "", r.hora_salida?.slice(0, 5) ?? "", r.descanso_inicio ? `${r.descanso_inicio.slice(0, 5)}–${r.descanso_fin?.slice(0, 5)}` : "", (r.dias_laborables ?? []).map((d) => DIAS[d - 1]).join(" "), r.motivo ?? ""]),
+        filas: h.map((r) => [fmtFechaHora(r.creado_en), r.colaborador ? `${r.colaborador.apellidos}, ${r.colaborador.nombres}` : "", r.es_descanso ? "Descanso" : r.solo_fecha ? "Solo ese día" : "Regular", fmtFecha(r.vigente_desde), r.hora_entrada?.slice(0, 5) ?? "", r.hora_salida?.slice(0, 5) ?? "", r.descanso_inicio ? `${r.descanso_inicio.slice(0, 5)}–${r.descanso_fin?.slice(0, 5)}` : "", (r.dias_laborables ?? []).map((d) => DIAS_CORTOS[d - 1]).join(" "), r.motivo ?? ""]),
       };
     }
     default:

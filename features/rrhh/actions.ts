@@ -5,13 +5,10 @@ import { z } from "zod";
 import { chequear, ejecutar, texto, type ActionState } from "@/lib/actions";
 import { assertModulo, AppError } from "@/lib/auth/dal";
 import { auditar } from "@/lib/audit";
-import { evaluarEntrada, horarioDeFecha, marcarEntrada, marcarSalida, toleranciaActual } from "@/lib/asistencia/core";
+import { marcarEntrada, marcarSalida, toleranciaActual } from "@/lib/asistencia/core";
 import { admin } from "@/lib/supabase/admin";
-import { horaAMinutos } from "@/lib/time";
+import { FECHA, UUID } from "@/lib/validacion";
 
-const HORA = z.string().regex(/^\d{2}:\d{2}$/, "Hora no válida (HH:MM).");
-const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
-const UUID = z.uuid("Identificador no válido.");
 
 // ───────────────────────── Colaboradores ─────────────────────────
 // El horario ya no se asigna aquí: cada colaborador tiene sus propias versiones de horario (módulo Horarios).
@@ -120,60 +117,8 @@ export async function marcarMiSalidaAction(): Promise<ActionState> {
   });
 }
 
-// ───────────────────────── Gestión de asistencia (administrador) ─────────────────────────
-const manualSchema = z.object({
-  colaborador_id: UUID,
-  fecha: FECHA,
-  entrada: HORA.or(z.literal("")),
-  salida: HORA.or(z.literal("")),
-  estado: z.enum(["presente", "falta", "permiso", "descanso", "vacaciones", "justificado"]),
-  observacion: z.string().max(300),
-});
-
-export async function registrarAsistenciaManualAction(_p: ActionState, fd: FormData): Promise<ActionState> {
-  return ejecutar(async () => {
-    const user = await assertModulo("gestion_asistencia"); // solo administrador
-    const d = manualSchema.parse({
-      colaborador_id: texto(fd, "colaborador_id"),
-      fecha: texto(fd, "fecha"),
-      entrada: texto(fd, "entrada"),
-      salida: texto(fd, "salida"),
-      estado: texto(fd, "estado"),
-      observacion: texto(fd, "observacion"),
-    });
-    if (d.entrada && d.salida && horaAMinutos(d.salida) <= horaAMinutos(d.entrada)) {
-      throw new AppError("La salida debe ser posterior a la entrada.");
-    }
-    const h = await horarioDeFecha(d.colaborador_id, d.fecha);
-    const ev = d.entrada ? evaluarEntrada(h, await toleranciaActual(), horaAMinutos(d.entrada)) : null;
-    const anticipada = d.salida && ev?.programadaSalida ? Math.max(0, horaAMinutos(ev.programadaSalida) - horaAMinutos(d.salida)) : 0;
-    const iso = (hhmm: string) => `${d.fecha}T${hhmm}:00-05:00`;
-    const estado = d.entrada && d.estado === "presente" ? (ev?.evaluacion === "tarde" ? "tarde" : "presente") : d.estado;
-
-    const { data: antes } = await admin().from("asistencias").select("*").eq("colaborador_id", d.colaborador_id).eq("fecha", d.fecha).maybeSingle();
-    const fila = {
-      colaborador_id: d.colaborador_id,
-      fecha: d.fecha,
-      hora_programada_entrada: ev?.programadaEntrada ?? null,
-      hora_programada_salida: ev?.programadaSalida ?? null,
-      entrada: d.entrada ? iso(d.entrada) : null,
-      salida: d.salida ? iso(d.salida) : null,
-      minutos_tardanza: ev?.minutos ?? 0,
-      minutos_salida_anticipada: anticipada,
-      tolerancia_aplicada: ev?.tolerancia ?? null,
-      evaluacion: ev?.evaluacion ?? null,
-      estado,
-      origen: "manual",
-      observacion: d.observacion || null,
-    };
-    const { error } = await admin().from("asistencias").upsert(fila, { onConflict: "colaborador_id,fecha" });
-    chequear(error, "registro de asistencia");
-    await auditar({ usuario_id: user.id, accion: "asistencia_manual", entidad: "asistencias", entidad_id: d.colaborador_id, anterior: antes, nuevo: fila, motivo: d.observacion || undefined });
-    revalidatePath("/asistencia");
-    return { ok: true, message: "Asistencia registrada." };
-  });
-}
-
+// ───────────────────────── Ausencias (administrador) ─────────────────────────
+// Los cambios manuales de una marcación viven en features/asistencia/actions.ts (motivo y auditoría atómica).
 const ausenciaSchema = z
   .object({
     colaborador_id: UUID,

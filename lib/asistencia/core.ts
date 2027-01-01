@@ -1,6 +1,7 @@
 import "server-only";
 import { admin } from "@/lib/supabase/admin";
-import { horarioDelDia, minutosTardanza, PENDIENTE, textoHorario, type HorarioDia, type VersionHorario } from "@/lib/horarios";
+import { evaluarEntrada } from "@/lib/asistencia/evaluacion";
+import { horarioDelDia, PENDIENTE, textoHorario, type HorarioDia, type VersionHorario } from "@/lib/horarios";
 import { fmtFecha, fmtHora, horaAMinutos, hoyLima, minutosDelDiaLima } from "@/lib/time";
 import { avisoEntrada, avisoSalida, type Persona } from "@/lib/telegram/avisos";
 import { avisar } from "@/lib/telegram/bots";
@@ -22,23 +23,6 @@ export async function horarioDeFecha(colaboradorId: string, fecha: string): Prom
   const { data } = await admin().rpc("horario_efectivo", { p_colab: colaboradorId, p_fecha: fecha });
   const fila = data as VersionHorario | null;
   return fila?.id ? horarioDelDia([fila], fecha) : { estado: "pendiente" };
-}
-
-export type Evaluacion = {
-  evaluacion: "puntual" | "tarde" | "sin_horario" | "sin_tolerancia";
-  programadaEntrada: string | null;
-  programadaSalida: string | null;
-  minutos: number;
-  tolerancia: number | null;
-};
-
-/** Compara la hora real con el horario programado aplicando la tolerancia. */
-export function evaluarEntrada(h: HorarioDia, tolerancia: number | null, realMin: number): Evaluacion {
-  if (h.estado !== "laborable") return { evaluacion: "sin_horario", programadaEntrada: null, programadaSalida: null, minutos: 0, tolerancia };
-  const base = { programadaEntrada: h.entrada, programadaSalida: h.salida, tolerancia };
-  const m = minutosTardanza(h.entrada, tolerancia, realMin);
-  if (m === null) return { ...base, evaluacion: "sin_tolerancia", minutos: 0 }; // sin tolerancia configurada no se evalúa
-  return { ...base, evaluacion: m > 0 ? "tarde" : "puntual", minutos: m };
 }
 
 type ColaboradorAviso = { id: string; nombres: string; apellidos: string; estado_laboral: string; cargo: string; perfil: { rol: string } | null };

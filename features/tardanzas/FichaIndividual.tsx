@@ -1,41 +1,23 @@
 import Link from "next/link";
 import { AlarmClock, CalendarCheck, CalendarDays, CalendarX, ChevronLeft, ChevronRight, CircleCheck, DoorOpen, Percent, Timer, X } from "lucide-react";
 import { Insignia, Seccion, StatCard, Vacio } from "@/components/ui";
-import type { FichaColaborador } from "@/features/tardanzas/data";
-import type { EstadoDia } from "@/lib/asistencia/puntualidad";
+import type { AsistenciaColaborador } from "@/lib/asistencia/consultas";
+import { ESTADOS } from "@/lib/asistencia/estados";
+import { totalizar } from "@/lib/asistencia/puntualidad";
 import { DIAS_CORTOS } from "@/lib/horarios";
-import { fmtFecha, fmtHora, isoDiaSemana, mesAnterior, nombreMes } from "@/lib/time";
-
-const ESTADOS: Record<EstadoDia, { texto: string; tono?: "ok" | "warn" | "bad" | "info" | "primary" }> = {
-  puntual: { texto: "Puntual", tono: "ok" },
-  tardanza: { texto: "Tardanza", tono: "warn" },
-  falta: { texto: "Falta", tono: "bad" },
-  salida_anticipada: { texto: "Salida anticipada", tono: "warn" },
-  descanso: { texto: "Descanso" },
-  permiso: { texto: "Permiso aprobado", tono: "info" },
-  vacaciones: { texto: "Vacaciones", tono: "info" },
-  justificacion: { texto: "Justificación administrativa", tono: "info" },
-  sin_horario: { texto: "Sin horario configurado", tono: "primary" },
-  sin_evaluar: { texto: "Asistió (sin evaluar)" },
-  pendiente: { texto: "Pendiente de registro" },
-  falta_no_computada: { texto: "Falta anotada (no computada)" },
-};
-
-const mesSiguiente = (mes: string) => {
-  const [y, m] = mes.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
-};
+import { fmtFecha, fmtHora, isoDiaSemana, mesAnterior, mesSiguiente, nombreMes } from "@/lib/time";
 
 export function FichaIndividual({
   ficha, mes, mesMaximo, verDni, href,
 }: {
-  ficha: FichaColaborador;
+  ficha: AsistenciaColaborador;
   mes: string;
   mesMaximo: string;
   verDni: boolean;
   href: (cambios: { mes?: string; colaborador?: string | null }) => string;
 }) {
-  const i = ficha.indicadores;
+  const i = totalizar(ficha.dias);
+  const dias = ficha.dias.filter((d) => !d.futuro);
   const datos = [
     ...(verDni ? [["DNI", ficha.dni]] : []),
     ["Cargo", ficha.cargo],
@@ -79,13 +61,13 @@ export function FichaIndividual({
       </Seccion>
 
       <Seccion titulo="Historial de asistencia" descripcion={nombreMes(mes)} sinPadding>
-        {ficha.dias.length === 0 ? <Vacio texto="No hay días que mostrar en este mes." /> : (
+        {dias.length === 0 ? <Vacio texto="No hay días que mostrar en este mes." /> : (
           <table className="tbl">
             <thead>
               <tr><th>Fecha</th><th>Día</th><th>Entrada prog.</th><th>Entrada real</th><th>Salida prog.</th><th>Salida real</th><th className="num">Min. tarde</th><th>Estado</th><th>Justificación</th><th>Observaciones</th></tr>
             </thead>
             <tbody>
-              {ficha.dias.map((d) => (
+              {dias.map((d) => (
                 <tr key={d.fecha}>
                   <td className="whitespace-nowrap">{fmtFecha(d.fecha)}</td>
                   <td>{DIAS_CORTOS[isoDiaSemana(d.fecha) - 1]}</td>

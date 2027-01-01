@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { notificar } from "@/components/ui/Avisos";
 
 type Estado = { ok?: boolean; error?: string; message?: string; codigo?: string };
 
@@ -28,7 +29,12 @@ export function ActionForm({
   useEffect(() => {
     if (estado.ok) {
       if (reset) ref.current?.reset();
-      if (!estado.codigo) ref.current?.closest("dialog")?.close();
+      const ventana = ref.current?.closest("dialog");
+      if (ventana && !estado.codigo) {
+        // La ventana se cierra: la confirmación se muestra como notificación
+        if (estado.message) notificar(estado.message);
+        ventana.close();
+      }
     }
   }, [estado, reset]);
 

@@ -69,9 +69,10 @@ export async function actualizarUsuarioAction(_p: ActionState, fd: FormData): Pr
     if (id === actor.id && (rol !== "administrador" || !activo)) {
       throw new AppError("No puedes quitarte el rol de administrador ni desactivar tu propia cuenta.");
     }
+    const { data: antes } = await admin().from("perfiles").select("rol,activo,nombre").eq("id", id).maybeSingle();
     const { error } = await admin().from("perfiles").update({ rol, activo, nombre }).eq("id", id);
     chequear(error, "actualización del usuario");
-    await auditar({ usuario_id: actor.id, accion: "modificar", entidad: "perfiles", entidad_id: id, detalle: { rol, activo } });
+    await auditar({ usuario_id: actor.id, accion: "modificar", entidad: "perfiles", entidad_id: id, anterior: antes, nuevo: { rol, activo, nombre } });
     revalidatePath("/usuarios");
     return { ok: true, message: "Usuario actualizado." };
   });
